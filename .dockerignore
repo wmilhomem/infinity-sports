@@ -1,0 +1,16 @@
+.git
+.gitignore
+node_modules
+dist
+tests
+*.log
+.env
+.env.*
+!.env.example
+Dockerfile
+docker-compose.yml
+.dockerignore
+README.md
+walkthrough.md
+metadata.json
+DEPLOY_AZURE.md
