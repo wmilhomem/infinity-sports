@@ -302,6 +302,7 @@ export class LiveFeedIngestionService {
     ingestion?: IngestionResult;
   }> {
     const verification = this.webhookVerifier.verify({
+      providerId: params.providerId,
       rawPayload: params.rawPayload,
       signatureHeader: params.signatureHeader,
       timestampHeader: params.timestampHeader,

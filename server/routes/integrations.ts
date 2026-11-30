@@ -153,7 +153,8 @@ export function createIntegrationsRouter(hub: SportsDataIntegrationHub): Router 
       return;
     }
 
-    const rawPayload = JSON.stringify(req.body ?? {});
+    const rawBody = (req as unknown as { rawBody?: string }).rawBody;
+    const rawPayload = rawBody ?? JSON.stringify(req.body ?? {});
     if (rawPayload.length > 131_072) {
       res.status(413).json({ error: 'Payload de webhook excede o limite de 128KB.' });
       return;

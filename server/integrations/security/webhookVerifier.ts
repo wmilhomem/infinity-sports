@@ -10,8 +10,9 @@ export interface WebhookVerificationResult {
 /**
  * Verificador de autenticidade de webhooks esportivos:
  * - Valida assinatura HMAC-SHA256 com timingSafeEqual
- * - Bloqueia replay via janela temporal (padrão 300s) e cache de nonces
- * - Opera em modo fail-closed caso SPORTS_WEBHOOK_SECRET não esteja configurado
+ * - Bloqueia replay via janela temporal (padrao 300s) e cache de nonces
+ * - Valida formato/tamanho do nonce e limita crescimento do cache
+ * - Opera em modo fail-closed caso o segredo nao esteja configurado
  */
 export class WebhookVerifier {
   private readonly replayWindowSeconds: number;
@@ -23,6 +24,21 @@ export class WebhookVerifier {
 
   getReplayWindowSeconds(): number {
     return this.replayWindowSeconds;
+  }
+
+  resolveWebhookSecret(providerId: string, explicitSecret?: string): string {
+    const explicit = (explicitSecret ?? '').trim();
+    if (explicit) {
+      return explicit;
+    }
+    const providerSecrets: Record<string, string | undefined> = {
+      'api-football': process.env.WEBHOOK_SECRET_API_FOOTBALL,
+      sportmonks: process.env.WEBHOOK_SECRET_SPORTMONKS,
+      sportradar: process.env.WEBHOOK_SECRET_SPORTRADAR,
+      'sandbox-fixture': process.env.WEBHOOK_SECRET_SANDBOX_FIXTURE,
+    };
+    const providerSecret = (providerSecrets[providerId] ?? '').trim();
+    return providerSecret.length >= 16 ? providerSecret : '';
   }
 
   isSecretConfigured(explicitSecret?: string): boolean {
@@ -37,6 +53,7 @@ export class WebhookVerifier {
   }
 
   verify(params: {
+    providerId?: string;
     rawPayload: string;
     signatureHeader?: string;
     timestampHeader?: string;
@@ -44,14 +61,14 @@ export class WebhookVerifier {
     explicitSecret?: string;
     nowMs?: number;
   }): WebhookVerificationResult {
-    const secret = (params.explicitSecret ?? process.env.SPORTS_WEBHOOK_SECRET ?? '').trim();
+    const secret = (params.explicitSecret ?? this.resolveWebhookSecret(params.providerId ?? '')).trim();
     if (secret.length < 16) {
       return {
         valid: false,
         statusCode: 503,
         errorCode: 'WEBHOOK_SECRET_NOT_CONFIGURED',
         reason:
-          'SPORTS_WEBHOOK_SECRET não configurado no servidor (mínimo 16 caracteres). Endpoint operando em modo fail-closed.',
+          'SPORTS_WEBHOOK_SECRET nao configurado no servidor (minimo 16 caracteres). Endpoint operando em modo fail-closed.',
       };
     }
 
@@ -64,7 +81,16 @@ export class WebhookVerifier {
         valid: false,
         statusCode: 401,
         errorCode: 'MISSING_WEBHOOK_HEADERS',
-        reason: 'Cabeçalhos obrigatórios ausentes (x-infinity-signature, x-infinity-timestamp, x-infinity-nonce).',
+        reason: 'Cabecalhos obrigatorios ausentes (x-infinity-signature, x-infinity-timestamp, x-infinity-nonce).',
+      };
+    }
+
+    if (nonce.length < 8 || nonce.length > 128) {
+      return {
+        valid: false,
+        statusCode: 400,
+        errorCode: 'INVALID_NONCE_FORMAT',
+        reason: 'Nonce de webhook invalido (tamanho fora da faixa permitida).',
       };
     }
 
@@ -74,7 +100,7 @@ export class WebhookVerifier {
         valid: false,
         statusCode: 401,
         errorCode: 'INVALID_TIMESTAMP',
-        reason: 'Timestamp de webhook inválido.',
+        reason: 'Timestamp de webhook invalido.',
       };
     }
 
@@ -96,12 +122,25 @@ export class WebhookVerifier {
       }
     }
 
+    if (this.seenNonces.size > 10000) {
+      const excessKeys: string[] = [];
+      for (const k of Array.from(this.seenNonces.keys())) {
+        if (this.seenNonces.size <= 10000) {
+          break;
+        }
+        excessKeys.push(k);
+      }
+      for (const k of excessKeys) {
+        this.seenNonces.delete(k);
+      }
+    }
+
     if (this.seenNonces.has(nonce)) {
       return {
         valid: false,
         statusCode: 409,
         errorCode: 'REPLAY_NONCE_DETECTED',
-        reason: `Nonce '${nonce}' já processado (proteção anti-replay).`,
+        reason: `Nonce '${nonce}' ja processado (protecao anti-replay).`,
       };
     }
 
@@ -114,7 +153,7 @@ export class WebhookVerifier {
         valid: false,
         statusCode: 401,
         errorCode: 'INVALID_SIGNATURE',
-        reason: 'Assinatura HMAC-SHA256 inválida.',
+        reason: 'Assinatura HMAC-SHA256 invalida.',
       };
     }
 
@@ -122,7 +161,7 @@ export class WebhookVerifier {
     return {
       valid: true,
       statusCode: 200,
-      reason: 'Assinatura HMAC-SHA256 e proteção anti-replay verificadas.',
+      reason: 'Assinatura HMAC-SHA256 e protecao anti-replay verificadas.',
     };
   }
 }

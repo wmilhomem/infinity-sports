@@ -260,6 +260,29 @@ test('Etapa E2: Correção do provedor, cancelamento de evento e estatísticas r
   assert.equal(feed.retroactiveStats?.isRetroactiveAdjustment, true);
 });
 
+test('Etapa E2.1: Corre??o que altera o estado can?nico gera nova vers?o monot?nica de stateVersion', async () => {
+  const hub = createSportsDataIntegrationHub();
+  await hub.runtime.reset();
+  await hub.runtime.jumpTo(14);
+
+  const cancelRes = await hub.ingestionService.runSandboxScenario('canceled_event');
+  assert.equal(cancelRes.canceledCount, 1);
+
+  const beforeCorr = hub.runtime.getSnapshot();
+  const corrRes = await hub.ingestionService.runSandboxScenario('correction_event');
+  assert.equal(corrRes.correctedCount, 1);
+
+  const afterCorr = hub.runtime.getSnapshot();
+  const correctedGoal = afterCorr.timeline.find((e) => e.sourceEventId === 'raw-005');
+  assert.equal(correctedGoal?.athleteId, 'met-10');
+
+  assert.ok(
+    afterCorr.state.stateVersion > beforeCorr.state.stateVersion,
+    'stateVersion deveria avancar apos correcao efetiva (v' + beforeCorr.state.stateVersion + ' -> v' + afterCorr.state.stateVersion + ')',
+  );
+});
+
+
 test('Etapa D/Segurança: WebhookVerifier valida HMAC-SHA256, fail-closed e bloqueia replay/adulteração', async () => {
   const hub = createSportsDataIntegrationHub();
   const verifier = new WebhookVerifier(300);

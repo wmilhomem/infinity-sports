@@ -23,7 +23,12 @@ export class BroadcastSyncEngine {
         ? this.metadata.homeTeam.name
         : this.metadata.awayTeam.name;
 
-    const verifiedTurn = orchestration?.turns.find((t) => t.factCheck.verified);
+    const isReleasableTurn = (t: OrchestrationBundle['turns'][number]): boolean =>
+      t.factCheck.verified &&
+      !(t.evidence?.isStale ?? false) &&
+      (t.evidence === undefined || t.factCheck.checkedAgainstVersion === t.evidence.stateVersion);
+
+    const verifiedTurn = orchestration?.turns.find(isReleasableTurn);
     const periodLabel =
       state.status === 'PRE_MATCH'
         ? 'Pré-jogo'

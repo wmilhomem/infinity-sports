@@ -6,6 +6,7 @@ import { StudioService } from '../services/studioService.js';
 import { createSportsDataIntegrationHub } from '../integrations/hub.js';
 import { createIntelligenceRouter } from './intelligence.js';
 import { createIntegrationsRouter } from './integrations.js';
+import { requireAdminAuth } from '../middleware/adminAuth.js';
 
 export function createApiRouter(): Router {
   const router = Router();
@@ -13,8 +14,37 @@ export function createApiRouter(): Router {
   const contactService = new ContactService();
   const integrationHub = createSportsDataIntegrationHub();
 
-  router.use('/intelligence', createIntelligenceRouter(integrationHub.runtime));
-  router.use('/integrations', createIntegrationsRouter(integrationHub));
+  const intelligenceRouter = createIntelligenceRouter(integrationHub.runtime);
+  const integrationsRouter = createIntegrationsRouter(integrationHub);
+
+  router.use(
+    '/intelligence',
+    (req, res, next) => {
+      if (req.method === 'POST' || req.path === '/logs') {
+        requireAdminAuth(req, res, next);
+        return;
+      }
+      next();
+    },
+    intelligenceRouter,
+  );
+
+  router.use(
+    '/integrations',
+    (req, res, next) => {
+      if (req.path.startsWith('/webhook/')) {
+        next();
+        return;
+      }
+      const isInternalRead = req.path === '/logs' || req.path.endsWith('/diagnostics');
+      if (req.method === 'POST' || isInternalRead) {
+        requireAdminAuth(req, res, next);
+        return;
+      }
+      next();
+    },
+    integrationsRouter,
+  );
 
   router.get('/health', (_req, res) => {
     res.json({

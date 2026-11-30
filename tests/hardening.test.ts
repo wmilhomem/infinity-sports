@@ -547,3 +547,104 @@ test('Observabilidade: rastreia evento ponta a ponta sem expor segredos', async 
   assert.ok(!redacted.detail?.includes('AIzaSyDummySecretValue'));
   assert.ok(redacted.detail?.includes('[REDACTED'));
 });
+
+test('Fila de Voz: omite falas sustentadas por evidencia obsoleta apos reconciliacao', () => {
+  const tts = new TTSService();
+  const bundle: OrchestrationBundle = {
+    stateVersion: 9,
+    coordinator: 'ORION',
+    turnOrder: ['PLAY', 'TACTIC', 'METRIC'],
+    turns: [
+      {
+        id: 't-stale',
+        agent: 'PLAY',
+        agentLabel: 'PLAY - Narrador',
+        clockDisplay: '58:19',
+        text: 'Gol confirmado!',
+        groundedFacts: ['Placar 2-1'],
+        contextOrigin: 'seq-002',
+        evidence: {
+          evidenceId: 'ev-stale',
+          matchId: 'hist-fut-2026-001',
+          stateVersion: 8,
+          sourceEventIds: ['raw-012'],
+          sourceSequences: [12],
+          metricsUsed: {},
+          classificationRule: 'X',
+          confidence: 'ALTA',
+          confidenceScore: 0.9,
+          confidenceBasis: 'Y',
+          factCheckStatus: 'VERIFIED',
+          isStale: true,
+        },
+        factCheck: { verified: true, checkedAgainstVersion: 8, notes: 'OK' },
+      },
+      {
+        id: 't-fresh',
+        agent: 'TACTIC',
+        agentLabel: 'TACTIC - Analista',
+        clockDisplay: '58:20',
+        text: 'Pressao alta registrada.',
+        groundedFacts: [],
+        contextOrigin: 'seq-003',
+        evidence: {
+          evidenceId: 'ev-fresh',
+          matchId: 'hist-fut-2026-001',
+          stateVersion: 9,
+          sourceEventIds: ['raw-013'],
+          sourceSequences: [13],
+          metricsUsed: {},
+          classificationRule: 'X',
+          confidence: 'ALTA',
+          confidenceScore: 0.9,
+          confidenceBasis: 'Y',
+          factCheckStatus: 'VERIFIED',
+        },
+        factCheck: { verified: true, checkedAgainstVersion: 9, notes: 'OK' },
+      },
+    ],
+    factCheckSummary: { passed: true, verifiedCount: 2, flaggedCount: 0 },
+    generationMode: 'deterministic',
+  };
+
+  const queue = tts.buildTtsQueue(bundle, 'ALTA');
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].id, 'tts-t-fresh');
+});
+
+test('Invalidacao de falas: evidencia obsoleta invalida falas pendentes e preserva transmitidas', () => {
+  const runtime = new SportsIntelligenceRuntime();
+  const f1 = runtime.enqueuePendingFailure({
+    turnId: 't-stale',
+    agent: 'PLAY',
+    evidenceIds: ['ev-stale'],
+    stateVersion: 8,
+    status: 'QUEUED',
+  });
+  const f2 = runtime.enqueuePendingFailure({
+    turnId: 't-fresh',
+    agent: 'TACTIC',
+    evidenceIds: ['ev-fresh'],
+    stateVersion: 9,
+    status: 'QUEUED',
+  });
+
+  const cancelled = runtime.invalidatePendingFailuresForEvidence(['ev-stale'], 9);
+  assert.equal(cancelled.length, 1);
+  assert.equal(cancelled[0].failureId, f1.failureId);
+
+  const pending = runtime.getPendingFailures();
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].failureId, f2.failureId);
+
+  const f3 = runtime.enqueuePendingFailure({
+    turnId: 't-old',
+    agent: 'METRIC',
+    evidenceIds: ['ev-old'],
+    stateVersion: 7,
+    status: 'TRANSMITTED',
+  });
+  const cancelled2 = runtime.invalidatePendingFailuresForEvidence(['ev-old'], 9);
+  assert.equal(cancelled2.length, 0);
+  assert.equal(runtime.getTransmittedFailures().length, 1);
+});

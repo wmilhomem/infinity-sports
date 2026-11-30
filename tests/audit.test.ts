@@ -12,7 +12,10 @@ import { SportsIntelligenceEngine } from '../server/core/intelligence/intelligen
 import { SportsIntelligenceRuntime } from '../server/core/sportsIntelligenceRuntime.js';
 import { MatchStateEngine } from '../server/core/state/matchStateEngine.js';
 import { TTSService } from '../server/core/tts/ttsService.js';
-import type { RawFeedEvent } from '../src/types/intelligence.js';
+import type {
+  ConfidenceLevel,
+  RawFeedEvent,
+} from '../src/types/intelligence.js';
 
 const META = HISTORICAL_TEST_MATCH_METADATA;
 
@@ -392,3 +395,67 @@ test('Sanitização de feed, imutabilidade do estado e prioridade dinâmica ORIO
   assert.equal(bundleClean.factCheckSummary.passed, true);
 });
 
+
+
+
+test('BroadcastSync: aprovacao factual deve estar vinculada a versao da evidencia', () => {
+  const broadcastSync = new BroadcastSyncEngine(META);
+  const ttsService = new TTSService();
+
+  const mismatchedTurn = {
+    id: 't-mismatch',
+    agent: 'PLAY' as const,
+    agentLabel: 'PLAY - Narrador',
+    clockDisplay: '19:08',
+    text: 'Gol confirmado!',
+    groundedFacts: ['Placar 1-0'],
+    factCheck: { verified: true, checkedAgainstVersion: 3, notes: 'OK' },
+    evidence: {
+      evidenceId: 'ev-mismatch',
+      matchId: META.matchId,
+      stateVersion: 5,
+      sourceEventIds: ['raw-001'],
+      sourceSequences: [1],
+      metricsUsed: {},
+      classificationRule: 'X',
+      confidence: 'ALTA' as ConfidenceLevel,
+      confidenceScore: 0.9,
+      confidenceBasis: 'Y',
+      isStale: false,
+    },
+  };
+  const freshTurn = {
+    id: 't-fresh',
+    agent: 'TACTIC' as const,
+    agentLabel: 'TACTIC - Analista',
+    clockDisplay: '19:08',
+    text: 'Pressao alta registrada.',
+    groundedFacts: [],
+    factCheck: { verified: true, checkedAgainstVersion: 5, notes: 'OK' },
+    evidence: {
+      evidenceId: 'ev-fresh',
+      matchId: META.matchId,
+      stateVersion: 5,
+      sourceEventIds: ['raw-002'],
+      sourceSequences: [2],
+      metricsUsed: {},
+      classificationRule: 'X',
+      confidence: 'ALTA' as ConfidenceLevel,
+      confidenceScore: 0.9,
+      confidenceBasis: 'Y',
+      isStale: false,
+    },
+  };
+
+  const bundle = {
+    stateVersion: 5,
+    coordinator: 'ORION' as const,
+    turnOrder: ['PLAY', 'TACTIC', 'METRIC'] as Array<'PLAY' | 'TACTIC' | 'METRIC'>,
+    turns: [mismatchedTurn, freshTurn],
+    factCheckSummary: { passed: true, verifiedCount: 2, flaggedCount: 0 },
+    generationMode: 'deterministic' as const,
+  };
+  const queue = ttsService.buildTtsQueue(bundle);
+  const frame = broadcastSync.composeFrame(createInitialMatchState(META), bundle, queue);
+  assert.ok(frame.lowerThird.subline.includes('Pressao alta'));
+});

@@ -471,6 +471,17 @@ export interface OrchestrationBundle {
   generationMode: 'deterministic' | 'gemini';
 }
 
+export type PendingFailureStatus = 'QUEUED' | 'TRANSMITTED';
+
+export interface PendingFailure {
+  failureId: string;
+  turnId: string;
+  agent: 'PLAY' | 'TACTIC' | 'METRIC';
+  evidenceIds: string[];
+  stateVersion: number;
+  status: PendingFailureStatus;
+}
+
 export interface TTSCue {
   id: string;
   agent: 'PLAY' | 'TACTIC' | 'METRIC';

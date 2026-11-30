@@ -8,6 +8,8 @@ import type {
   EventValidationLog,
   IntelligenceCoreSnapshot,
   OrchestrationBundle,
+  PendingFailure,
+  PendingFailureStatus,
   RawFeedEvent,
   StructuredLogEntry,
 } from '../../src/types/intelligence.js';
@@ -106,6 +108,7 @@ export class SportsIntelligenceRuntime {
   private auditLogs: EventValidationLog[] = [];
   private cursor = 1; // Inicia no Kickoff (1º evento validado)
   private mutationEpoch = 0;
+  private timelineMaterialized = false;
   private geminiOverrideByCursor = new Map<number, OrchestrationBundle>();
 
   // Cache incremental de estado e contexto até cachedCursor
@@ -137,6 +140,68 @@ export class SportsIntelligenceRuntime {
     this.initializeFromHistoricalFeed();
   }
 
+  // Fila de falas pendentes: rastreia falas geradas aguardando transmissao
+  private pendingFailures: PendingFailure[] = [];
+  private transmittedFailures: PendingFailure[] = [];
+  private failureSequence = 0;
+
+  enqueuePendingFailure(input: {
+    turnId: string;
+    agent: 'PLAY' | 'TACTIC' | 'METRIC';
+    evidenceIds: string[];
+    stateVersion: number;
+    status: PendingFailureStatus;
+  }): PendingFailure {
+    const failure: PendingFailure = {
+      failureId: `pf-${++this.failureSequence}`,
+      turnId: input.turnId,
+      agent: input.agent,
+      evidenceIds: [...input.evidenceIds],
+      stateVersion: input.stateVersion,
+      status: input.status,
+    };
+    if (failure.status === 'QUEUED') {
+      this.pendingFailures.push(failure);
+    } else {
+      this.transmittedFailures.push(failure);
+    }
+    return failure;
+  }
+
+  markFailureTransmitted(failureId: string): void {
+    const failure = this.pendingFailures.find((f) => f.failureId === failureId);
+    if (!failure) {
+      return;
+    }
+    failure.status = 'TRANSMITTED';
+    this.pendingFailures = this.pendingFailures.filter((f) => f !== failure);
+    this.transmittedFailures.push(failure);
+  }
+
+  getPendingFailures(): PendingFailure[] {
+    return this.pendingFailures.filter((f) => f.status === 'QUEUED');
+  }
+
+  getTransmittedFailures(): PendingFailure[] {
+    return this.transmittedFailures.filter((f) => f.status === 'TRANSMITTED');
+  }
+
+  invalidatePendingFailuresForEvidence(evidenceIds: string[], stateVersion?: number): PendingFailure[] {
+    const invalidated: PendingFailure[] = [];
+    const remaining: PendingFailure[] = [];
+    for (const failure of this.pendingFailures) {
+      const affected = failure.evidenceIds.some((id) => evidenceIds.includes(id));
+      const staleByVersion = stateVersion === undefined || failure.stateVersion < stateVersion;
+      if (affected && staleByVersion) {
+        invalidated.push(failure);
+      } else {
+        remaining.push(failure);
+      }
+    }
+    this.pendingFailures = remaining;
+    return invalidated;
+  }
+
   get matchId(): string {
     return this.metadata.matchId;
   }
@@ -159,6 +224,29 @@ export class SportsIntelligenceRuntime {
     }
   }
 
+  private canonicalStateChanged(before: CanonicalMatchState): boolean {
+    const after = this.cachedState;
+    const signature = (state: CanonicalMatchState): string =>
+      JSON.stringify({
+        period: state.period,
+        clockSeconds: state.clockSeconds,
+        clockDisplay: state.clockDisplay,
+        status: state.status,
+        score: state.score,
+        possessionTeamId: state.possessionTeamId,
+        possessionPct: state.possessionPct,
+        tacticalPhase: state.tacticalPhase,
+        ball: state.ball,
+        narrative: {
+          lastKeyMoment: state.narrativeContinuity.lastKeyMoment,
+          scoringSequence: state.narrativeContinuity.scoringSequence,
+          streaks: state.narrativeContinuity.streaks,
+        },
+      });
+    const beforeSignature = signature(before);
+    const afterSignature = signature(after);
+    return beforeSignature !== afterSignature;
+  }
   private resetIncrementalCache(): void {
     this.cachedCursor = 0;
     this.cachedPrevState = createInitialMatchState(this.metadata);
@@ -315,6 +403,19 @@ export class SportsIntelligenceRuntime {
             ? 'Evidências e sequências validadas'
             : `${orchestration.factCheckSummary.flaggedCount} falas sinalizadas`,
         });
+      }
+    }
+
+    const staleEvidenceIds = new Set<string>();
+    if (orchestration) {
+      for (const turn of orchestration.turns) {
+        const evidenceId = turn.evidence?.evidenceId;
+        if (evidenceId && (turn.evidence?.isStale || this.invalidatedEvidenceIds.has(evidenceId))) {
+          staleEvidenceIds.add(evidenceId);
+        }
+      }
+      if (staleEvidenceIds.size > 0) {
+        this.invalidatePendingFailuresForEvidence([...staleEvidenceIds], nextState.stateVersion);
       }
     }
 
@@ -497,6 +598,7 @@ export class SportsIntelligenceRuntime {
   reset(): Promise<IntelligenceCoreSnapshot> {
     return this.runExclusive(() => {
       const t0 = performance.now();
+      this.timelineMaterialized = true;
       this.initializeFromHistoricalFeed();
       const snapshot = this.buildSnapshot(true);
       this.logger.record({
@@ -522,7 +624,15 @@ export class SportsIntelligenceRuntime {
       this.cursor = accepted.length;
       this.mutationEpoch += 1;
       this.geminiOverrideByCursor.clear();
+      const hadMaterializedTimeline = this.timelineMaterialized;
+      const stateBeforeReconstruct = this.cachedState;
       this.resetIncrementalCache();
+      this.syncCacheToCursor(false);
+      this.timelineMaterialized = true;
+      if (hadMaterializedTimeline && this.canonicalStateChanged(stateBeforeReconstruct)) {
+        const nextVersion = Math.max(stateBeforeReconstruct.stateVersion, this.cachedState.stateVersion) + 1;
+        this.cachedState = { ...this.cachedState, stateVersion: nextVersion };
+      }
 
       const snapshot = this.buildSnapshot(true);
       this.logger.record({
@@ -551,6 +661,7 @@ export class SportsIntelligenceRuntime {
       if (event) {
         this.validEvents = [...this.validEvents, event];
         this.cursor = this.validEvents.length;
+        this.timelineMaterialized = true;
       }
 
       this.logger.record({

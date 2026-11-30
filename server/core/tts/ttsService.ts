@@ -139,7 +139,12 @@ export class TTSService {
     priorityLevel: 'ALTA' | 'MEDIA' | 'ROTINA' = 'ROTINA',
   ): TTSCue[] {
     const verifiedCues = bundle.turns
-      .filter((turn) => turn.factCheck.verified && turn.text.trim().length > 0)
+      .filter(
+        (turn) =>
+          turn.factCheck.verified &&
+          turn.text.trim().length > 0 &&
+          !(turn.evidence?.isStale ?? false),
+      )
       .map((turn) => {
         const profile = VOICE_PROFILES[turn.agent];
         return {
