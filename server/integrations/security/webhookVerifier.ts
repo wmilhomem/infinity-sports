@@ -46,15 +46,16 @@ export class WebhookVerifier {
     return secret.length >= 16;
   }
 
-  signPayload(rawPayload: string, timestampSec: number, nonce: string, secret: string): string {
-    const canonical = `${timestampSec}.${nonce}.${rawPayload}`;
+  signPayload(rawPayload: Buffer, timestampSec: number, nonce: string, secret: string): string {
+    const canonicalPrefix = Buffer.from(`${timestampSec}.${nonce}.`, 'utf8');
+    const canonical = Buffer.concat([canonicalPrefix, rawPayload]);
     const digest = createHmac('sha256', secret).update(canonical).digest('hex');
     return `sha256=${digest}`;
   }
 
   verify(params: {
     providerId?: string;
-    rawPayload: string;
+    rawPayload: Buffer;
     signatureHeader?: string;
     timestampHeader?: string;
     nonceHeader?: string;

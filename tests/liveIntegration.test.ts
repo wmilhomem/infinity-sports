@@ -303,7 +303,7 @@ test('Etapa D/Segurança: WebhookVerifier valida HMAC-SHA256, fail-closed e bloq
       },
     ],
   };
-  const rawPayload = JSON.stringify(bodyObj);
+  const rawPayload = Buffer.from(JSON.stringify(bodyObj), 'utf8');
   const nowSec = Math.floor(Date.now() / 1000);
   const nonce = 'nonce-unique-001';
   const validSig = verifier.signPayload(rawPayload, nowSec, nonce, testSecret);

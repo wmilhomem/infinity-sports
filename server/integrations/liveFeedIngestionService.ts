@@ -288,7 +288,7 @@ export class LiveFeedIngestionService {
 
   async processWebhook(params: {
     providerId: ProviderId;
-    rawPayload: string;
+    rawPayload: Buffer;
     parsedBody: unknown;
     signatureHeader?: string;
     timestampHeader?: string;

@@ -153,16 +153,23 @@ export function createIntegrationsRouter(hub: SportsDataIntegrationHub): Router 
       return;
     }
 
-    const rawBody = (req as unknown as { rawBody?: string }).rawBody;
-    const rawPayload = rawBody ?? JSON.stringify(req.body ?? {});
-    if (rawPayload.length > 131_072) {
+    const rawBody = req.rawBody;
+    if (!rawBody || !Buffer.isBuffer(rawBody)) {
+      res.status(400).json({
+        errorCode: 'RAW_BODY_MISSING',
+        error:
+          'Corpo bruto do webhook ausente (parser JSON nao capturou os bytes originais); verificacao de assinatura impossivel.',
+      });
+      return;
+    }
+    if (rawBody.length > 131_072) {
       res.status(413).json({ error: 'Payload de webhook excede o limite de 128KB.' });
       return;
     }
 
     const outcome = await hub.ingestionService.processWebhook({
       providerId: providerId as ProviderId,
-      rawPayload,
+      rawPayload: rawBody,
       parsedBody: req.body,
       signatureHeader: req.header('x-infinity-signature'),
       timestampHeader: req.header('x-infinity-timestamp'),

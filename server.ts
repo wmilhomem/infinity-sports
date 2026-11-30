@@ -24,8 +24,8 @@ async function startServer() {
   app.use(
     express.json({
       limit: '1mb',
-      verify: (req, _res, buf) => {
-        (req as unknown as { rawBody?: string }).rawBody = buf.toString('utf8');
+      verify: (req: Request, _res: Response, buf: Buffer) => {
+        req.rawBody = buf;
       },
     }),
   );
