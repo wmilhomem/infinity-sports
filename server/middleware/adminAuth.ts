@@ -1,4 +1,4 @@
-﻿import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 
 function extractToken(req: Request): string {

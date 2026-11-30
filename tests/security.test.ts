@@ -7,6 +7,7 @@ import { WebhookVerifier } from '../server/integrations/security/webhookVerifier
 import { requireAdminAuth } from '../server/middleware/adminAuth.js';
 import { createRateLimiter } from '../server/middleware/rateLimit.js';
 import { createSportsDataIntegrationHub } from '../server/integrations/hub.js';
+import { createApiRouter } from '../server/routes/api.js';
 
 const WEBHOOK_SECRET = 'infinity-sports-security-sprint-2026';
 
@@ -472,4 +473,50 @@ test('Rate limit: excede o limite da janela e responde 429', async () => {
   assert.equal(limited.status, 429);
   const body = (await limited.json()) as { errorCode?: string };
   assert.equal(body.errorCode, 'RATE_LIMIT_EXCEEDED');
+});
+
+test('Admin: trailing slash e case nao contornam o guard de rotas administrativas', async () => {
+  const app = express();
+  app.use('/api', createApiRouter());
+  const server: Server = await new Promise<Server>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const address = server.address() as AddressInfo;
+  const base = 'http://127.0.0.1:' + address.port;
+  const previousToken = process.env.ADMIN_API_TOKEN;
+  const previousEnv = process.env.NODE_ENV;
+
+  try {
+    process.env.ADMIN_API_TOKEN = 'audit-guard-token-2026';
+    delete process.env.NODE_ENV;
+
+    const protectedProbes: Array<{ path: string; method: 'GET' | 'POST' }> = [
+      { path: '/api/intelligence/logs', method: 'GET' },
+      { path: '/api/intelligence/logs/', method: 'GET' },
+      { path: '/api/intelligence/LOGS', method: 'GET' },
+      { path: '/api/integrations/logs/', method: 'GET' },
+      { path: '/api/integrations/matches/hist-fut-2026-001/diagnostics', method: 'GET' },
+      { path: '/api/integrations/matches/hist-fut-2026-001/diagnostics/', method: 'GET' },
+      { path: '/api/intelligence/step', method: 'POST' },
+      { path: '/api/intelligence/step/', method: 'POST' },
+    ];
+    for (const probe of protectedProbes) {
+      const res = await fetch(base + probe.path, { method: probe.method });
+      assert.equal(res.status, 401, probe.path + ' deveria exigir token de administracao');
+    }
+
+    const authedLogs = await fetch(base + '/api/intelligence/logs/', {
+      headers: { authorization: 'Bearer audit-guard-token-2026' },
+    });
+    assert.equal(authedLogs.status, 200, 'com token valido o acesso deveria ser liberado');
+
+    const health = await fetch(base + '/api/health');
+    assert.equal(health.status, 200, 'rota publica nao pode ser afetada pelo guard');
+
+    const publicOverview = await fetch(base + '/api/integrations/overview');
+    assert.equal(publicOverview.status, 200, 'overview publico nao pode ser afetado pelo guard');
+  } finally {
+    restoreEnv({ ADMIN_API_TOKEN: previousToken, NODE_ENV: previousEnv });
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

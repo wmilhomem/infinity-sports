@@ -20,7 +20,8 @@ export function createApiRouter(): Router {
   router.use(
     '/intelligence',
     (req, res, next) => {
-      if (req.method === 'POST' || req.path === '/logs') {
+      const path = req.path.replace(/\/+$/, '').toLowerCase();
+      if (req.method === 'POST' || path === '/logs') {
         requireAdminAuth(req, res, next);
         return;
       }
@@ -32,11 +33,12 @@ export function createApiRouter(): Router {
   router.use(
     '/integrations',
     (req, res, next) => {
-      if (req.path.startsWith('/webhook/')) {
+      const path = req.path.replace(/\/+$/, '').toLowerCase();
+      if (path.startsWith('/webhook/')) {
         next();
         return;
       }
-      const isInternalRead = req.path === '/logs' || req.path.endsWith('/diagnostics');
+      const isInternalRead = path === '/logs' || path.endsWith('/diagnostics');
       if (req.method === 'POST' || isInternalRead) {
         requireAdminAuth(req, res, next);
         return;
