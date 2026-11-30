@@ -1,0 +1,6 @@
+{
+  "name": "Infinity Sports",
+  "description": "Plataforma de Inteligência Esportiva e Broadcasting com IA. Dados esportivos em tempo real transformados em narração, análise e transmissão automatizada.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

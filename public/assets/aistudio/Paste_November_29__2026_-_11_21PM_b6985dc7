@@ -1,0 +1,892 @@
+# INFINITY SPORTS — CONTEXTUAL INTELLIGENCE ENGINE
+## Implementação da compreensão contextual de partidas, sequências de jogo, posses e padrões táticos
+
+**CICLO:** Contextual Intelligence R1  
+**PRIORIDADE:** Alta  
+**PLATAFORMA:** Infinity Sports  
+**AMBIENTE:** Google AI Studio Build  
+**MODALIDADE INICIAL:** Futebol  
+**OBJETIVO:** Evoluir o Sports Intelligence Core de um mecanismo de interpretação de eventos individuais para um mecanismo capaz de compreender sequências de acontecimentos, reconhecer padrões de jogo, interpretar o contexto competitivo e produzir comentários esportivos contextualizados.
+
+---
+
+# 1. DIRETRIZ EXECUTIVA
+
+Implemente o Contextual Intelligence Engine como uma evolução incremental da arquitetura existente da Infinity Sports.
+
+O sistema já possui:
+
+- Canonical Sports Data Model.
+- Event Engine.
+- Match State Engine.
+- Sports Intelligence Engine.
+- Multi-Agent Orchestration.
+- ORION, PLAY, TACTIC, METRIC e FACTCHECK.
+- Gemini Commentary.
+- Gemini TTS funcional, utilizando `apiVersion: 'v1alpha'`.
+- Broadcast Sync Engine.
+- Fila de voz com prioridades, cancelamento e controle de falhas.
+- PerMatchLockCoordinator para serialização de operações por partida.
+- StructuredLogger e endpoint de observabilidade.
+- Landing page e Studio.
+- Testes automatizados e integração HTTP.
+
+O Reliability Hardening foi concluído e aprovado.
+
+**REGRA FUNDAMENTAL: NÃO RECONSTRUA A PLATAFORMA. NÃO SUBSTITUA MÓDULOS FUNCIONAIS. NÃO DESCARTE IMPLEMENTAÇÕES EXISTENTES.**
+
+Antes de modificar qualquer arquivo:
+
+1. Examine a arquitetura e os arquivos efetivamente existentes.
+2. Identifique os contratos, interfaces, tipos e dependências já implementados.
+3. Determine os pontos corretos de extensão.
+4. Preserve os comportamentos aprovados.
+5. Implemente apenas o que for necessário para esta etapa.
+
+Não presuma que os nomes ou estruturas descritos neste documento correspondem literalmente aos arquivos existentes. Inspecione o código e adapte a implementação aos contratos reais.
+
+---
+
+# 2. OBJETIVO FUNCIONAL
+
+O sistema atual consegue interpretar acontecimentos individuais, como gols, cartões, faltas, recuperações e alterações estatísticas.
+
+O novo mecanismo deverá compreender a relação entre acontecimentos.
+
+Exemplo:
+
+Uma equipe recupera a bola no campo defensivo, realiza uma sequência de passes, progride pelo corredor direito, ultrapassa a linha intermediária, entra no terço ofensivo e finaliza.
+
+O sistema deverá reconhecer que esses eventos constituem uma sequência ofensiva contextualizada.
+
+A partir disso, deverá produzir informações como:
+
+- Houve recuperação da posse.
+- A equipe iniciou uma transição ofensiva.
+- A bola progrediu territorialmente.
+- A equipe avançou pelo corredor direito.
+- A sequência terminou em finalização.
+- A jogada representa uma oportunidade ofensiva relevante.
+
+O comentário não deve ser apenas a descrição de cada evento isolado.
+
+Deve representar a interpretação da sequência completa, respeitando o que os dados efetivamente permitem afirmar.
+
+**O objetivo é transformar eventos em contexto, contexto em inteligência e inteligência em narrativa esportiva.**
+
+---
+
+# 3. ARQUITETURA A IMPLEMENTAR
+
+Estenda o Sports Intelligence Core com os seguintes componentes lógicos.
+
+## 3.1. Event Sequence Engine
+
+Responsável por agrupar eventos relacionados em sequências esportivas.
+
+Capacidades:
+
+- Identificar eventos consecutivos relacionados.
+- Agrupar acontecimentos por partida, equipe e posse.
+- Reconhecer início e encerramento de sequências.
+- Identificar sequências ofensivas e defensivas.
+- Reconhecer interrupções.
+- Identificar mudanças de posse.
+- Detectar sequências incompletas.
+- Preservar a ordem temporal.
+- Impedir duplicação de sequências.
+- Atualizar sequências quando novos eventos válidos forem recebidos.
+
+Exemplos de sequências:
+
+- Recuperação → passes → progressão → finalização.
+- Recuperação → transição → perda da posse.
+- Pressão → erro adversário → recuperação.
+- Cruzamento → disputa aérea → finalização.
+- Falta → cartão → reinício.
+- Construção ofensiva → progressão territorial → entrada na área.
+
+Crie uma representação estruturada da sequência, compatível com os tipos e contratos existentes.
+
+Cada sequência deve possuir, quando aplicável:
+
+- Identificador.
+- Match ID.
+- Equipe responsável.
+- Jogadores participantes.
+- Eventos associados.
+- Tempo inicial e final.
+- Duração.
+- Estado da posse.
+- Zona inicial e final.
+- Corredores utilizados.
+- Tipo de sequência.
+- Resultado.
+- Indicadores estatísticos.
+- Nível de confiança.
+- Evidências que justificam sua classificação.
+
+Não invente informações ausentes do feed.
+
+## 3.2. Possession Intelligence Engine
+
+Responsável por compreender a dinâmica das posses de bola.
+
+Deve reconhecer:
+
+- Início de posse.
+- Continuidade da posse.
+- Progressão territorial.
+- Circulação de bola.
+- Transição ofensiva.
+- Transição defensiva.
+- Perda da posse.
+- Recuperação da posse.
+- Finalização.
+- Encerramento da posse.
+- Posse interrompida por falta, lateral, escanteio ou outra interrupção.
+
+Diferencie:
+
+1. Posse estatística.
+2. Controle efetivo da bola.
+3. Progressão ofensiva.
+4. Sequência de ataque.
+5. Transição entre fases do jogo.
+
+Não trate todo passe como progressão ofensiva.
+
+Não interprete uma sequência de passes laterais como avanço territorial.
+
+Não classifique automaticamente uma recuperação como contra-ataque.
+
+As classificações devem considerar os eventos, as coordenadas disponíveis, o estado da partida e a continuidade temporal.
+
+Quando os dados não permitirem uma conclusão, utilize uma classificação inconclusiva ou indeterminada.
+
+## 3.3. Territorial Intelligence Engine
+
+Responsável por interpretar a ocupação e a progressão espacial.
+
+Utilize o sistema de coordenadas canônico já existente, normalizado de 0 a 100.
+
+Considere:
+
+- Campo defensivo.
+- Região intermediária.
+- Terço ofensivo.
+- Corredor esquerdo.
+- Corredor central.
+- Corredor direito.
+- Entrada na área.
+- Ocupação de zonas relevantes.
+- Progressão em direção ao gol adversário.
+- Recuo territorial.
+- Mudança de corredor.
+
+A divisão espacial deve ser configurável e documentada.
+
+Considere a orientação de ataque das equipes. Coordenadas absolutas não devem ser interpretadas sem considerar qual gol a equipe está atacando.
+
+Se o modelo atual não possuir orientação de ataque ou informação suficiente para determiná-la, não invente essa informação. Registre a limitação e mantenha a interpretação espacial em um nível que os dados suportem.
+
+Não afirme que houve superioridade numérica, marcação individual, linha defensiva rompida ou espaço livre quando não houver dados que comprovem essas situações.
+
+## 3.4. Tactical Pattern Detection Engine
+
+Responsável por reconhecer padrões táticos sustentados pelas evidências disponíveis.
+
+Implemente inicialmente:
+
+**Padrões ofensivos**
+- Construção curta.
+- Progressão direta.
+- Transição ofensiva.
+- Ataque pelo corredor esquerdo.
+- Ataque pelo corredor direito.
+- Progressão central.
+- Circulação de bola.
+- Ataque com finalização.
+- Sequência ofensiva interrompida.
+
+**Padrões defensivos**
+- Recuperação em campo defensivo.
+- Pressão alta, quando os dados permitirem identificar.
+- Pressão após perda, quando sustentada pelos eventos.
+- Recuo defensivo.
+- Recuperação após erro adversário.
+- Interrupção de progressão.
+- Perda de posse sob pressão, somente quando houver evidências adequadas.
+
+**Padrões de transição**
+- Transição ofensiva.
+- Transição defensiva.
+- Contra-ataque potencial.
+- Contra-ataque concluído com finalização.
+- Transição interrompida.
+
+Cada padrão identificado deverá conter:
+
+- `patternId`.
+- `matchId`.
+- `teamId`.
+- `patternType`.
+- `startTimestamp`.
+- `endTimestamp`.
+- `eventReferences`.
+- `evidence`.
+- `confidence`.
+- `classificationStatus`.
+
+Os valores de confiança devem ser produzidos por critérios explícitos e documentados. Não utilize números arbitrários apresentados como probabilidades estatisticamente calibradas.
+
+Diferencie claramente:
+
+- CONFIRMED: evidências suficientes.
+- PROBABLE: evidências relevantes, mas incompletas.
+- INCONCLUSIVE: dados insuficientes.
+- REJECTED: evidências contraditórias.
+
+A detecção de padrões deverá ser determinística nesta primeira versão, sempre que possível.
+
+Não introduza modelos de machine learning sem necessidade demonstrada e sem dados adequados para treinamento e validação.
+
+## 3.5. Contextual Narrative Memory
+
+Responsável por manter continuidade contextual entre os acontecimentos e os comentários.
+
+O sistema deverá manter um histórico resumido dos principais acontecimentos relevantes da partida.
+
+Exemplos:
+
+- Uma equipe está conseguindo progredir predominantemente pelo corredor direito.
+- O adversário passou a recuperar mais bolas no campo intermediário.
+- O time visitante acumulou três sequências ofensivas relevantes em determinado intervalo.
+- Um jogador participou de várias ações ofensivas consecutivas.
+- Após uma substituição, ocorreu uma mudança observável na distribuição das ações.
+
+A memória contextual deve diferenciar:
+
+- Fatos observados.
+- Tendências estatísticas.
+- Padrões detectados.
+- Hipóteses interpretativas.
+- Informações não confirmadas.
+
+Não atribua causalidade a eventos apenas correlacionados.
+
+Exemplo: se uma equipe passou a pressionar mais depois de uma substituição, o sistema pode identificar uma mudança temporal no comportamento observado, mas não deve afirmar que a substituição causou essa mudança sem evidências adicionais.
+
+A memória deverá possuir mecanismos para:
+
+- Atualização incremental.
+- Limitação de tamanho.
+- Referência aos eventos de origem.
+- Identificação de informações desatualizadas.
+- Reavaliação quando ocorrer correção ou reconstrução histórica.
+- Separação entre contexto atual e contexto histórico.
+
+---
+
+# 4. INTEGRAÇÃO COM OS AGENTES EXISTENTES
+
+Não crie novos agentes nesta etapa.
+
+Aprofunde as capacidades dos agentes já implementados.
+
+## ORION — Coordenador
+
+Deverá:
+
+- Receber o estado canônico atualizado.
+- Consultar sequências e padrões relevantes.
+- Selecionar o contexto apropriado.
+- Determinar quando um comentário é necessário.
+- Coordenar os agentes especializados.
+- Evitar comentários redundantes.
+- Priorizar acontecimentos relevantes.
+
+## PLAY — Narrador
+
+Deverá:
+
+- Narrar acontecimentos em tempo real.
+- Relacionar eventos consecutivos.
+- Contextualizar a construção das jogadas.
+- Identificar transições e oportunidades.
+- Manter continuidade narrativa.
+- Evitar repetir estatísticas já apresentadas sem necessidade.
+
+A narração deve ser natural, dinâmica e adequada a uma transmissão esportiva.
+
+Não transforme a narração em um relatório técnico.
+
+## TACTIC — Analista tático
+
+Deverá:
+
+- Interpretar padrões ofensivos e defensivos.
+- Analisar progressão territorial.
+- Identificar tendências de comportamento.
+- Comparar sequências das equipes.
+- Explicar movimentos coletivos somente quando houver evidências suficientes.
+
+## METRIC — Analista estatístico
+
+Deverá:
+
+- Sustentar comentários com estatísticas.
+- Identificar variações relevantes.
+- Comparar períodos e equipes.
+- Contextualizar posse, finalizações, pressão e indicadores disponíveis.
+- Evitar estatísticas sem origem verificável.
+
+## FACTCHECK — Validação factual
+
+Amplie o mecanismo para validar também as afirmações contextuais.
+
+Verifique:
+
+- Se a sequência realmente ocorreu.
+- Se os eventos citados pertencem à partida.
+- Se os jogadores mencionados participaram.
+- Se a equipe responsável está correta.
+- Se a classificação tática possui evidências.
+- Se a progressão territorial está sustentada pelas coordenadas.
+- Se os números apresentados correspondem ao estado canônico.
+- Se o comentário não apresenta hipótese como fato.
+- Se não existe contradição com o contexto atual.
+
+Toda fala destinada ao TTS e ao Broadcast Sync deverá continuar passando pelo FACTCHECK.
+
+Uma fala rejeitada jamais poderá entrar na fila de reprodução.
+
+---
+
+# 5. CONTRATO DE EVIDÊNCIAS E INTEGRIDADE
+
+Esta é uma exigência central.
+
+Toda interpretação contextual deverá ser rastreável até os eventos e dados que a sustentam.
+
+Implemente um contrato de evidências compatível com a arquitetura existente.
+
+Cada interpretação deverá permitir identificar:
+
+- Evento ou conjunto de eventos de origem.
+- Versão do estado da partida.
+- Sequência associada.
+- Métricas utilizadas.
+- Regra ou critério de classificação.
+- Confiança atribuída.
+- Resultado da validação factual.
+
+Não permita que o Gemini introduza acontecimentos, estatísticas, jogadores ou classificações que não estejam presentes nas evidências fornecidas.
+
+O Gemini poderá enriquecer a linguagem e produzir comentários mais naturais, mas não será a fonte de verdade dos acontecimentos.
+
+**A fonte de verdade continua sendo o estado canônico validado.**
+
+Quando não houver evidência suficiente, o sistema deverá preferir não afirmar.
+
+---
+
+# 6. PIPELINE DE EXECUÇÃO
+
+Implemente o fluxo nesta ordem:
+
+1. Recebimento do evento pelo Event Engine.
+2. Validação e normalização.
+3. Atualização do Match State Engine.
+4. Atualização das posses.
+5. Atualização das sequências de eventos.
+6. Análise territorial.
+7. Detecção de padrões táticos.
+8. Atualização da memória contextual.
+9. Produção de evidências estruturadas.
+10. Orquestração dos agentes pelo ORION.
+11. Geração dos comentários.
+12. Validação pelo FACTCHECK.
+13. Encaminhamento das falas aprovadas ao Broadcast Sync.
+14. Entrada na fila de TTS, respeitando prioridade e sincronização.
+
+Não permita que uma chamada externa ao Gemini bloqueie desnecessariamente a atualização determinística da partida.
+
+O enriquecimento generativo deverá continuar sendo opcional, assíncrono e sujeito a timeout.
+
+A indisponibilidade do Gemini não poderá interromper o funcionamento do núcleo determinístico.
+
+---
+
+# 7. INTEGRAÇÃO COM O STUDIO
+
+Atualize a aba Intelligence Core existente.
+
+Não crie uma segunda interface de inteligência.
+
+Adicione uma área visual denominada **Contextual Intelligence** contendo:
+
+### A. Sequências de jogo
+Exiba:
+- Sequências reconhecidas.
+- Equipe responsável.
+- Tempo de início e fim.
+- Eventos associados.
+- Resultado da sequência.
+- Classificação e confiança.
+
+### B. Inteligência de posse
+Exiba:
+- Equipe em posse.
+- Duração da posse.
+- Zona inicial e final.
+- Progressão territorial.
+- Resultado da posse.
+- Transições relevantes.
+
+### C. Inteligência territorial
+Apresente visualmente:
+- Campo virtual.
+- Regiões do campo.
+- Corredores.
+- Progressão da bola.
+- Zonas das sequências identificadas.
+
+Utilize o campo virtual já existente, caso esteja disponível.
+
+Não invente coordenadas ou posições para completar a visualização.
+
+### D. Padrões táticos
+Exiba:
+- Padrão identificado.
+- Equipe relacionada.
+- Evidências.
+- Eventos associados.
+- Nível de confiança.
+- Status da classificação.
+
+### E. Memória contextual
+Apresente:
+- Tendências observadas.
+- Acontecimentos relevantes anteriores.
+- Mudanças de comportamento.
+- Comparação entre equipes.
+- Informações confirmadas e hipóteses separadas.
+
+### F. Comentários contextualizados
+Permita visualizar:
+- Contexto que originou o comentário.
+- Agente responsável.
+- Evidências utilizadas.
+- Resultado do FACTCHECK.
+- Status de encaminhamento ao TTS.
+
+A interface deverá manter a identidade visual atual da Infinity Sports.
+
+Priorize clareza, densidade informacional e visualização em tempo real.
+
+Não transforme o Studio em um painel excessivamente complexo.
+
+---
+
+# 8. APIs E CONTRATOS
+
+Inspecione as rotas existentes em `/api/intelligence/*` antes de adicionar novas rotas.
+
+Estenda os contratos existentes quando possível.
+
+Se necessário, disponibilize operações para:
+
+- Consultar sequências da partida.
+- Consultar histórico de posses.
+- Consultar padrões táticos.
+- Consultar memória contextual.
+- Consultar evidências de uma interpretação.
+
+Utilize o padrão de resposta já adotado pelo projeto.
+
+Requisitos:
+
+- Validação rigorosa dos parâmetros.
+- Isolamento por matchId.
+- Tratamento de erros.
+- Respostas tipadas.
+- Logs estruturados.
+- Ausência de exposição de credenciais.
+- Compatibilidade com o frontend existente.
+
+Toda operação que modificar estado deverá respeitar o `PerMatchLockCoordinator`.
+
+Operações somente de leitura não devem adquirir locks de mutação sem necessidade.
+
+Não exponha endpoints de diagnóstico ou logs sem proteção adequada para uso público.
+
+---
+
+# 9. EVENTOS ATRASADOS E RECONSTRUÇÃO
+
+O sistema atualmente rejeita eventos incrementais fora de ordem e possui reconstrução histórica por `EventEngine.reconstructFromHistory`.
+
+Nesta etapa:
+
+- Preserve a proteção atual contra eventos fora de ordem.
+- Preserve a idempotência.
+- Garanta que sequências e memória contextual possam ser reconstruídas a partir do histórico validado.
+- Evite duplicação de sequências após reconstrução.
+- Recalcule classificações afetadas por correções históricas.
+- Não mantenha referências a eventos inexistentes ou invalidados.
+
+Não implemente ainda uma infraestrutura distribuída de processamento.
+
+Uma futura janela deslizante de eventos atrasados poderá ser planejada separadamente, após validação do mecanismo de reconstrução.
+
+---
+
+# 10. TESTES E CRITÉRIOS DE ACEITAÇÃO
+
+Crie uma suíte específica para o Contextual Intelligence Engine.
+
+Os testes deverão ser automatizados e reproduzíveis.
+
+## Teste 1 — Sequência ofensiva completa
+
+Simule:
+
+Recuperação → passes → progressão → entrada no terço ofensivo → finalização.
+
+Resultado esperado:
+
+- Uma sequência ofensiva reconhecida.
+- Eventos associados corretamente.
+- Equipe responsável identificada.
+- Progressão territorial consistente.
+- Resultado final da sequência identificado.
+
+## Teste 2 — Posse sem progressão
+
+Simule uma sequência de passes laterais e recuos.
+
+Resultado esperado:
+
+- Posse reconhecida.
+- Ausência de progressão territorial indevidamente classificada.
+- Nenhum contra-ataque ou ataque vertical inventado.
+
+## Teste 3 — Transição ofensiva
+
+Simule recuperação de bola e progressão rápida em direção ao gol adversário.
+
+Resultado esperado:
+
+- Transição identificada quando os dados sustentarem a classificação.
+- Eventos de origem associados.
+- Contexto entregue aos agentes.
+
+## Teste 4 — Transição interrompida
+
+Simule recuperação, progressão e perda da posse antes da finalização.
+
+Resultado esperado:
+
+- Sequência encerrada corretamente.
+- Resultado classificado como transição interrompida.
+- Nenhuma finalização inventada.
+
+## Teste 5 — Pressão e recuperação
+
+Simule eventos que permitam identificar pressão e recuperação de bola.
+
+Resultado esperado:
+
+- Classificação fundamentada nos eventos disponíveis.
+- Ausência de inferência de pressão alta sem dados espaciais e temporais adequados.
+
+## Teste 6 — Jogador recorrente
+
+Simule participação de um jogador em várias sequências ofensivas.
+
+Resultado esperado:
+
+- Participação recorrente identificada.
+- Referências corretas ao jogador.
+- Ausência de atribuição de ações não registradas.
+
+## Teste 7 — Dados incompletos
+
+Simule eventos sem coordenadas ou sem identificação de jogador.
+
+Resultado esperado:
+
+- Processamento seguro.
+- Classificações espaciais limitadas quando necessário.
+- Nenhuma informação inventada.
+
+## Teste 8 — Eventos duplicados
+
+Reenvie eventos já processados.
+
+Resultado esperado:
+
+- Idempotência preservada.
+- Nenhuma duplicação de sequência.
+- Estado consistente.
+
+## Teste 9 — Reconstrução histórica
+
+Reconstrua uma partida a partir do histórico de eventos.
+
+Resultado esperado:
+
+- Sequências equivalentes às produzidas pelo processamento ordenado.
+- Mesmas classificações.
+- Mesmas referências.
+- Resultado determinístico.
+
+## Teste 10 — FACTCHECK contextual
+
+Submeta comentários com:
+- Sequência inexistente.
+- Jogador incorreto.
+- Equipe incorreta.
+- Progressão territorial falsa.
+- Classificação tática sem evidência.
+- Estatística divergente.
+- Hipótese apresentada como fato.
+
+Resultado esperado:
+
+Todas as afirmações sem sustentação devem ser rejeitadas ou corrigidas antes de chegar ao TTS.
+
+## Teste 11 — Continuidade narrativa
+
+Simule uma sequência de acontecimentos que evolui ao longo da partida.
+
+Resultado esperado:
+
+- O sistema reconhece a continuidade.
+- Não repete comentários sem necessidade.
+- Atualiza a memória contextual.
+- Diferencia tendências anteriores de acontecimentos recentes.
+
+## Teste 12 — Regressão e concorrência
+
+Execute testes de regressão para:
+- Event Engine.
+- Match State Engine.
+- Sports Intelligence Engine.
+- Orquestração.
+- FACTCHECK.
+- TTS.
+- Broadcast Sync.
+- PerMatchLockCoordinator.
+- APIs existentes.
+- Landing page.
+- Studio.
+
+Confirme que operações concorrentes continuam produzindo estados consistentes.
+
+---
+
+# 11. DESEMPENHO E EFICIÊNCIA
+
+O motor contextual deve ser eficiente e incremental.
+
+Não reanalise toda a partida a cada novo evento quando for possível atualizar somente as estruturas afetadas.
+
+Priorize:
+
+- Processamento incremental.
+- Reutilização de resultados.
+- Índices por partida.
+- Limitação de memória.
+- Controle de histórico.
+- Evitar chamadas Gemini desnecessárias.
+- Evitar comentários redundantes.
+
+Meça separadamente:
+
+- Atualização da posse.
+- Formação de sequências.
+- Análise territorial.
+- Detecção de padrões.
+- Atualização da memória.
+- Orquestração.
+- FACTCHECK.
+
+Apresente média, mediana e P95.
+
+Compare com os benchmarks anteriores quando a metodologia permitir comparação válida.
+
+Não declare desempenho de tempo real com base apenas em testes sintéticos.
+
+---
+
+# 12. OBSERVABILIDADE
+
+Amplie o StructuredLogger existente.
+
+Registre operações relevantes:
+
+- POSSESSION_UPDATE.
+- SEQUENCE_CREATED.
+- SEQUENCE_UPDATED.
+- SEQUENCE_CLOSED.
+- TERRITORIAL_ANALYSIS.
+- PATTERN_DETECTED.
+- PATTERN_REJECTED.
+- CONTEXT_MEMORY_UPDATED.
+- CONTEXTUAL_NARRATIVE_GENERATED.
+- CONTEXTUAL_FACTCHECK.
+
+Quando aplicável, registre:
+
+- matchId.
+- eventId.
+- sequenceId.
+- stateVersion.
+- agentId.
+- timestamp.
+- operation.
+- processingDuration.
+- result.
+- confidence.
+- errorCode.
+
+Não registre tokens, chaves, dados secretos ou conteúdo sensível desnecessário.
+
+Preserve o padrão de logs já existente.
+
+---
+
+# 13. RESTRIÇÕES TÉCNICAS
+
+Nesta etapa, NÃO adicionar:
+
+- PostgreSQL.
+- Redis.
+- Kafka.
+- Kubernetes.
+- Infraestrutura de múltiplas instâncias.
+- Novos agentes autônomos.
+- Visão computacional.
+- Rastreamento real de jogadores por vídeo.
+- Modelos proprietários de xG.
+- Integrações comerciais de dados sem autorização.
+
+Não substituir o Google AI Studio como ambiente atual.
+
+Não migrar a aplicação para outro framework.
+
+Não modificar a identidade visual da landing page.
+
+Não alterar desnecessariamente os contratos públicos existentes.
+
+Não remover funcionalidades já implementadas.
+
+Não utilizar Gemini como substituto do motor determinístico.
+
+Não apresentar dados simulados como dados reais.
+
+Todos os feeds de demonstração devem continuar claramente identificados como dados simulados ou históricos de teste.
+
+---
+
+# 14. CRITÉRIOS DE CONCLUSÃO
+
+A etapa será considerada aprovada somente quando:
+
+1. Event Sequence Engine estiver implementado e testado.
+2. Possession Intelligence estiver implementado e testado.
+3. Territorial Intelligence estiver implementado e testado.
+4. Tactical Pattern Detection estiver implementado e testado.
+5. Contextual Narrative Memory estiver implementado e testado.
+6. Os agentes existentes estiverem integrados ao novo contexto.
+7. FACTCHECK validar afirmações contextuais.
+8. TTS receber somente comentários aprovados.
+9. Studio apresentar os novos recursos.
+10. Reconstrução histórica produzir resultados consistentes.
+11. Observabilidade registrar as operações.
+12. Testes automatizados forem aprovados.
+13. Build de produção for concluído.
+14. TypeScript não apresentar erros.
+15. Regressão da v1 e do Reliability Hardening for aprovada.
+
+---
+
+# 15. RELATÓRIO FINAL OBRIGATÓRIO
+
+Ao concluir, apresente um relatório técnico com:
+
+**A. Arquitetura**
+- Componentes criados.
+- Componentes modificados.
+- Fluxo de processamento.
+- Integração com a arquitetura anterior.
+
+**B. Arquivos**
+- Lista de arquivos criados.
+- Lista de arquivos alterados.
+- Justificativa das alterações.
+
+**C. Funcionalidades**
+- O que efetivamente funciona.
+- O que foi implementado parcialmente.
+- O que depende de dados externos.
+- O que permanece pendente.
+
+**D. Testes**
+- Quantidade executada.
+- Quantidade aprovada.
+- Quantidade reprovada.
+- Evidências dos principais cenários.
+- Resultados de benchmark.
+
+**E. Integridade**
+- Como as evidências são rastreadas.
+- Como o FACTCHECK valida interpretações.
+- Como informações incompletas são tratadas.
+- Como a reconstrução histórica funciona.
+
+**F. Regressão**
+- Confirmação da preservação da landing page.
+- Confirmação da preservação do Studio.
+- Confirmação da preservação das APIs.
+- Confirmação da preservação do TTS.
+- Confirmação da preservação da concorrência por partida.
+
+**G. Classificação final**
+
+Classifique cada requisito como:
+
+- CORRIGIDO E VALIDADO.
+- IMPLEMENTADO, MAS NÃO VALIDADO COMPLETAMENTE.
+- DEPENDENTE DE DADOS OU SERVIÇO EXTERNO.
+- NÃO IMPLEMENTADO.
+
+Não declare uma funcionalidade como concluída apenas porque seu código foi criado.
+
+A classificação deve ser sustentada por testes ou evidências concretas.
+
+---
+
+# 16. ORIENTAÇÃO FINAL DE EXECUÇÃO
+
+Execute o trabalho diretamente no projeto existente.
+
+Não responda somente com um plano de implementação, arquitetura teórica ou exemplos de código.
+
+Inspecione, implemente, integre, execute os testes e apresente os resultados.
+
+Se encontrar incompatibilidade entre este documento e a arquitetura real, preserve os contratos existentes e adapte a solução com justificativa técnica.
+
+Se uma funcionalidade depender de dados que o feed atual não fornece, implemente apenas o comportamento comprovável e registre explicitamente a limitação.
+
+**PRINCÍPIO CENTRAL DA INFINITY SPORTS:**
+
+A plataforma deve saber distinguir o que aconteceu, o que os dados demonstram, o que pode ser interpretado e o que ainda não pode ser afirmado.
+
+O resultado esperado não é simplesmente uma IA que narra partidas.
+
+É um motor de inteligência esportiva capaz de compreender o desenvolvimento do jogo, identificar padrões fundamentados, contextualizar acontecimentos e transformar essa compreensão em uma experiência de transmissão esportiva inteligente.
+
+**INICIE A INSPEÇÃO DO PROJETO E EXECUTE O CONTEXTUAL INTELLIGENCE R1.**
