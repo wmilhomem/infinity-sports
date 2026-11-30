@@ -11,6 +11,7 @@ FROM base AS build
 COPY --from=deps /app ./
 COPY . .
 RUN bun run build
+COPY server.ts ./
 
 FROM oven/bun:1.4.5 AS production-deps
 WORKDIR /app
@@ -27,6 +28,7 @@ COPY --from=build /app/bun.lock ./bun.lock
 COPY --from=build /app/server ./server
 COPY --from=build /app/src ./src
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/server.ts ./server.ts
 RUN chown -R bun:bun /app
 USER bun
 EXPOSE 3000
